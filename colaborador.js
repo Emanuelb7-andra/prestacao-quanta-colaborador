@@ -517,12 +517,12 @@ function render() {
     `;
     body.appendChild(tr);
     if (entry.origemAnalise && window.QuantaAnalysis) {
-      const notes = window.QuantaAnalysis.notes(entry);
       const pending = window.QuantaAnalysis.pending(entry);
+      if (!pending.length) continue;
       const detail = document.createElement("tr");
       const cell = document.createElement("td");cell.colSpan=10;
       cell.className = pending.length ? "analysis-pending" : "analysis-source";
-      cell.textContent = [notes, pending.length ? "Completar: " + pending.join(", ") : "Dados completos"].filter(Boolean).join(" — ");
+      cell.textContent = "Completar: " + pending.join(", ");
       detail.appendChild(cell);body.appendChild(detail);
     }
   }
