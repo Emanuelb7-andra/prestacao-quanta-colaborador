@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Prestação de Contas - Colaborador</title>
     <link rel="icon" type="image/png" href="./simbolo-quanta-transparente.png?v=2" />
-    <link rel="stylesheet" href="./styles.css?v=20261127-campos2" />
+    <link rel="stylesheet" href="./styles.css?v=20261127-formulario3" />
   </head>
   <body>
     <header class="topbar">
@@ -46,13 +46,15 @@
           <label>Tipo de documento<select id="tipoDocumentoCodigo" required></select><small id="descricaoAnterior" hidden></small></label>
           <label>Despesa<input id="despesa" autocomplete="off" required /></label>
           <label>Centro de Custo<input id="centro" autocomplete="off" required /></label>
-          <label>Cód. Centro de Custo<input id="centroCodigo" type="text" inputmode="numeric" placeholder="Ex.: 098" required /></label>
+          <label>Cód. CC<input id="centroCodigo" type="text" inputmode="numeric" placeholder="Ex.: 098" required /></label>
           <label>Fornecedor/Empresa<input id="fornecedor" autocomplete="off" placeholder="Busque ou digite um novo" /></label>
           <label>CNPJ/CPF fornecedor<input id="fornecedorDoc" type="text" inputmode="numeric" /></label>
           <label>Documento<input id="documento" type="text" /></label>
           <label>Valor<input id="valor" type="number" min="0" step="0.01" required /></label>
+          <div class="entry-actions">
           <button id="submitEntryBtn" type="submit" class="primary">Adicionar</button>
           <button id="cancelEditBtn" type="button" hidden>Cancelar edição</button>
+          </div>
         </form>
         <div class="quick-info" id="quickInfo">Clique nos campos Despesa, Centro de Custo ou Fornecedor para pesquisar.</div>
       </section>
