@@ -55,7 +55,6 @@
       const canonical=JSON.stringify(candidate.entries.map(({origemAnalise,...e})=>e));
       const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical));if(token!==request)return;
       candidate.hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-      if((state.importedBatches||[]).some(b=>b.loteId===candidate.loteId||b.hash===candidate.hash))throw Error('Este lote já foi importado. Use Editar nos lançamentos existentes.');
       preview=candidate;
       el('analysisSummary').textContent=`${candidate.entries.length} despesas · Total dos valores identificados: ${brl(candidate.totalCentavos/100)} · ${candidate.entries.filter(e=>e.valor==null).length} sem valor · ${candidate.entries.filter(e=>pending(e).length).length} com dados a completar. Os lançamentos existentes serão mantidos.`;
       el('analysisRows').replaceChildren();
@@ -71,7 +70,6 @@
     if(!preview)return;
     if(state.editingId){message('Salve ou cancele a edição em andamento antes de importar.');return;}
     const previous=state.entries, history=state.importedBatches||[];
-    if(history.some(b=>b.loteId===preview.loteId||b.hash===preview.hash)){cancel();message('Este lote já foi importado.');return;}
     try {
       state.entries=[...previous,...preview.entries.map(e=>({...e,id:makeId()}))];
       state.importedBatches=[...history,{loteId:preview.loteId,hash:preview.hash}];
