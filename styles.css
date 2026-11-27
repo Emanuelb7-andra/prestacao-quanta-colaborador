@@ -467,3 +467,51 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+/* Mantém a rolagem das tabelas dentro do painel em telas pequenas. */
+.panel { min-width: 0; }
+@media (max-width: 980px) {
+  .brand { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; }
+  .finance-gate { flex-direction: column; align-items: stretch; }
+  .table-actions { flex-wrap: wrap; }
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.row-actions button {
+  min-height: 32px;
+  padding: 5px 10px;
+}
+
+.row-actions .delete-entry {
+  width: 32px;
+  padding: 5px;
+  border-color: #fecaca;
+  color: var(--bad);
+}
+
+.row-actions .delete-entry:hover {
+  border-color: var(--bad);
+  background: #fef2f2;
+}
+
+
+/* Tipo de documento: mesma aparência dos campos existentes. */
+select {font:inherit;width:100%;min-width:0;min-height:34px;padding:7px 9px;border:1px solid #b8c0cc;border-radius:6px;background:#fff;color:inherit;}
+select:focus {border-color:var(--orange);outline:2px solid rgba(244,123,32,.18);}
+[data-entry-type] {min-width:220px;}
+.document-legacy {display:block;color:var(--muted);font-size:12px;margin-top:5px;overflow-wrap:anywhere;}
+#descricaoAnterior {font-weight:normal;overflow-wrap:anywhere;}
+#descricaoAnterior[hidden] {display:none;}
+
+.analysis-pending {background:#fff7ed;color:#9a3412;font-size:12px;white-space:normal;}
+.analysis-source {color:#475467;font-size:12px;white-space:normal;}
+#analysisPreview .table-actions {margin-top:12px;flex-wrap:wrap;}
+#analysisMessage {white-space:pre-wrap;overflow-wrap:anywhere;}
+#analysisRows td {white-space:normal;overflow-wrap:anywhere;}

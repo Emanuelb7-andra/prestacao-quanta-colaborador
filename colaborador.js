@@ -7,6 +7,7 @@ const state = {
     fornecedorPadrao: "REEMBOLSO REEMBOLSO",
   },
   entries: [],
+  editingId: null,
 };
 
 const el = (id) => document.getElementById(id);
@@ -22,9 +23,10 @@ const fields = {
 
 const formFields = {
   data: el("data"),
-  descricao: el("descricao"),
+  tipoDocumentoCodigo: el("tipoDocumentoCodigo"),
   despesa: el("despesa"),
   centro: el("centro"),
+  centroCodigo: el("centroCodigo"),
   fornecedor: el("fornecedor"),
   fornecedorDoc: el("fornecedorDoc"),
   documento: el("documento"),
@@ -35,12 +37,39 @@ function normalize(text) {
   return String(text || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
     .trim()
     .toUpperCase();
 }
 
 function expenseCodeForTxt(code) {
   return String(code || "").replace(/\D/g, "");
+}
+
+function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  if (year < 1900 || year > 9999 || month < 1 || month > 12 || day < 1) return false;
+  const days = [31, year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= days[month - 1];
+}
+
+// A edição em texto permite terminar o ano antes de validar e salvar.
+
+function parseExpenseDate(value) {
+  const text = String(value || "").trim();
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : text;
+}
+
+function compareSuppliers(a, b, preferredName = "") {
+  const aName = normalize(a.nome), bName = normalize(b.nome);
+  const preferred = normalize(preferredName);
+  const exact = Number(bName === preferred) - Number(aName === preferred);
+  if (exact) return exact;
+  // Nome mais completo: maior comprimento após normalizar os espaços.
+  if (aName.length !== bName.length) return bName.length - aName.length;
+  return onlyDigits(a.codigo).localeCompare(onlyDigits(b.codigo), "en", { numeric: true });
 }
 
 function formatDate(isoDate) {
@@ -83,11 +112,34 @@ function findByName(list, name) {
   return list.find((item) => normalize(item.nome) === target);
 }
 
+function supplierCandidatesByDoc(value) {
+  const doc = onlyDigits(value);
+  if (!doc) return [];
+  return cadastros.fornecedores.filter((supplier) => onlyDigits(supplier.cnpjCpf) === doc);
+}
+
+function canonicalSupplier(value, preferredName = "") {
+  return supplierCandidatesByDoc(value).sort((a, b) => compareSuppliers(a, b, preferredName))[0] || null;
+}
+
+function knownSupplierDoc(value) {
+  const doc = onlyDigits(value);
+  if (!doc) return false;
+  return cadastros.fornecedores.some((supplier) => onlyDigits(supplier.cnpjCpf) === doc);
+}
+
+function knownCentroCodigo(value) {
+  const code = onlyDigits(value);
+  if (!code) return false;
+  return cadastros.centros.some((centro) => onlyDigits(centro.codigo) === code);
+}
+
 function getFornecedorPadrao() {
   return cadastros.fornecedores.find((f) => f.codigo === "003699") || cadastros.fornecedores[0];
 }
 
 function fillDatalists() {
+  formFields.tipoDocumentoCodigo.innerHTML = window.QuantaDocumentTypes.options();
   const despesasList = el("despesasList");
   const centrosList = el("centrosList");
   const fornecedoresList = el("fornecedoresList");
@@ -112,7 +164,7 @@ function fillDatalists() {
   if (formFields.fornecedor) formFields.fornecedor.value = getFornecedorPadrao()?.nome || "";
 }
 
-function setupFilter(input, items, getLabel, getMeta) {
+function setupFilter(input, items, getLabel, getMeta, onPick) {
   if (!input || !input.parentElement) return;
   input.removeAttribute("list");
   input.autocomplete = "off";
@@ -136,6 +188,7 @@ function setupFilter(input, items, getLabel, getMeta) {
 
   const pick = (item) => {
     input.value = getLabel(item);
+    if (onPick) onPick(item);
     close();
     updateQuickInfo();
   };
@@ -167,6 +220,7 @@ function setupFilter(input, items, getLabel, getMeta) {
       .join("");
   };
 
+  input.addEventListener("blur", close);
   input.addEventListener("focus", open);
   input.addEventListener("click", open);
   input.addEventListener("input", () => {
@@ -221,13 +275,19 @@ function setupFilters() {
     formFields.centro,
     cadastros.centros,
     (c) => c.nome,
-    (c) => `${c.codigo} - ${c.status}`
+    (c) => `${c.codigo} - ${c.status}`,
+    (c) => {
+      if (formFields.centroCodigo) { formFields.centroCodigo.value = c.codigo; formFields.centroCodigo.dataset.autoFilled = c.codigo; }
+    }
   );
   setupFilter(
     formFields.fornecedor,
     cadastros.fornecedores,
     (f) => f.nome,
-    (f) => `${f.codigo}${f.cnpjCpf ? ` - ${f.cnpjCpf}` : ""}`
+    (f) => `${f.codigo}${f.cnpjCpf ? ` - ${f.cnpjCpf}` : ""}`,
+    (f) => {
+      if (formFields.fornecedorDoc) formFields.fornecedorDoc.value = f.cnpjCpf || "";
+    }
   );
 }
 
@@ -246,6 +306,7 @@ function loadState() {
     const saved = JSON.parse(raw);
     Object.assign(state.meta, saved.meta || {});
     state.entries = Array.isArray(saved.entries) ? saved.entries : [];
+    state.importedBatches = Array.isArray(saved.importedBatches) ? saved.importedBatches : [];
   } catch {
     localStorage.removeItem(STORAGE_KEY);
   }
@@ -276,62 +337,96 @@ function currentSelections() {
   return { despesa, centro, fornecedor };
 }
 
+function resolvedFormSupplier() {
+  const selectedByName = findByName(cadastros.fornecedores, formFields.fornecedor.value);
+  const typedDoc = onlyDigits(formFields.fornecedorDoc?.value);
+  if (String(formFields.fornecedorDoc?.value || "").trim()) return canonicalSupplier(typedDoc, formFields.fornecedor.value);
+  return selectedByName;
+}
+
 function updateQuickInfo() {
-  const { despesa, centro, fornecedor } = currentSelections();
+  const { despesa, centro } = currentSelections();
+  const fornecedor = resolvedFormSupplier();
   const parts = [];
   if (despesa) parts.push(`Despesa: ${expenseCodeForTxt(despesa.codigo)} - ${despesa.nome}`);
   if (centro) parts.push(`Centro: ${centro.codigo} - ${centro.nome} (${centro.status})`);
-  if (fornecedor) {
-    parts.push(`Fornecedor: ${fornecedor.codigo} - ${fornecedor.cnpjCpf || "sem CNPJ/CPF"}`);
-    if (formFields.fornecedorDoc) formFields.fornecedorDoc.value = fornecedor.cnpjCpf || "";
-  } else if (formFields.fornecedor.value.trim()) {
-    parts.push("Fornecedor novo: informe o CNPJ/CPF se tiver. Se deixar em branco, o TXT/CSV tambem fica em branco.");
+  else if (formFields.centro.value.trim()) parts.push("Centro livre: informe também o código do centro de custo.");
+  if (fornecedor) parts.push(`Fornecedor: ${fornecedor.codigo} - ${fornecedor.cnpjCpf || "sem CNPJ/CPF"} - ${fornecedor.nome}`);
+  else if (formFields.fornecedor.value.trim()) parts.push("Fornecedor novo: informe o CNPJ/CPF. Sem documento válido, o financeiro não poderá exportar para o Fortes.");
+  el("quickInfo").textContent = parts.length ? parts.join(" | ") : `Cadastros carregados: ${cadastros.centros.length} centros, ${cadastros.despesas.length} receitas/despesas e ${cadastros.fornecedores.length} fornecedores.`;
+}
+
+function syncCentro() {
+  const centro = findByName(cadastros.centros, formFields.centro.value);
+  if (centro) {
+    formFields.centroCodigo.value = centro.codigo;
+    formFields.centroCodigo.dataset.autoFilled = centro.codigo;
+  } else {
+    if (formFields.centroCodigo.dataset.autoFilled === formFields.centroCodigo.value) formFields.centroCodigo.value = "";
+    delete formFields.centroCodigo.dataset.autoFilled;
   }
-  el("quickInfo").textContent = parts.length
-    ? parts.join(" | ")
-    : `Cadastros carregados: ${cadastros.centros.length} centros, ${cadastros.despesas.length} receitas/despesas e ${cadastros.fornecedores.length} fornecedores. Clique nos campos Despesa, Centro de Custo ou Fornecedor para pesquisar.`;
+  updateQuickInfo();
 }
 
 function addEntry(event) {
   event.preventDefault();
-  const { despesa, centro, fornecedor } = currentSelections();
+  const { despesa, centro } = currentSelections();
+  const fornecedor = resolvedFormSupplier();
   const errors = [];
   const fornecedorNome = fornecedor?.nome || formFields.fornecedor.value.trim();
   const fornecedorCnpjCpf = onlyDigits(fornecedor?.cnpjCpf || formFields.fornecedorDoc?.value);
+  const centroNome = centro?.nome || formFields.centro.value.trim();
+  const centroCodigo = onlyDigits(centro?.codigo || formFields.centroCodigo?.value);
 
   if (!despesa) errors.push("Despesa nao encontrada no cadastro oficial.");
-  if (!centro) errors.push("Centro de custo nao encontrado no cadastro oficial.");
+  if (!centroNome) errors.push("Informe o centro de custo.");
+  if (!centroCodigo) errors.push("Informe o codigo do centro de custo.");
   if (!fornecedorNome) errors.push("Informe o fornecedor.");
-  if (!formFields.data.value) errors.push("Informe a data.");
-  if (!formFields.descricao.value.trim()) errors.push("Informe a descricao.");
-  if (!(Number(formFields.valor.value) > 0)) errors.push("Informe valor positivo.");
+  if (!validDate(formFields.data.value)) errors.push("Informe uma data real com o ano completo, por exemplo 08/09/2026.");
+  const tipoDocumento = window.QuantaDocumentTypes.find(formFields.tipoDocumentoCodigo.value);
+  if (!tipoDocumento) errors.push("Selecione um tipo de documento do cadastro oficial.");
+  if (!Number.isFinite(Number(formFields.valor.value)) || !(Number(formFields.valor.value) > 0)) errors.push("Informe valor positivo.");
+
+  if (state.editingId && !state.entries.some((e) => e.id === state.editingId)) errors.push("Lançamento não encontrado. Cancele a edição e abra a linha novamente.");
 
   if (errors.length) {
     alert(errors.join("\n"));
     return;
   }
 
-  state.entries.push({
-    id: makeId(),
+  const entry = {
+    id: state.editingId || makeId(),
     data: formFields.data.value,
-    descricao: formFields.descricao.value.trim(),
+    // Preserva a descrição histórica dos lançamentos já salvos.
+    descricao: state.entries.find(item => item.id === state.editingId)?.descricao || tipoDocumento.nome,
+    tipoDocumentoCodigo: tipoDocumento.codigo,
+    tipoDocumentoNome: tipoDocumento.nome,
     despesaNome: despesa.nome,
     despesaCodigo: despesa.codigo,
-    centroNome: centro.nome,
-    centroCodigo: centro.codigo,
-    centroStatus: centro.status,
+    centroNome,
+    centroCodigo,
+    centroStatus: centro?.status || "Livre",
     fornecedorNome,
     fornecedorCodigo: fornecedor?.codigo || "",
     fornecedorCnpjCpf,
-    documento: formFields.documento.value.trim() || formFields.descricao.value.trim(),
+    documento: formFields.documento.value.trim() || tipoDocumento.nome,
     valor: Number(formFields.valor.value),
-  });
+  };
+
+  if (state.editingId) {
+    const index = state.entries.findIndex((item) => item.id === state.editingId);
+    if (index >= 0) state.entries[index] = { ...state.entries[index], ...entry };
+
+  } else {
+    state.entries.push(entry);
+  }
 
   const keepFornecedor = formFields.fornecedor.value;
   const keepFornecedorDoc = formFields.fornecedorDoc?.value || "";
   el("entryForm").reset();
   formFields.fornecedor.value = keepFornecedor;
   if (formFields.fornecedorDoc) formFields.fornecedorDoc.value = keepFornecedorDoc;
+  finishEditing();
   saveState();
 }
 
@@ -410,7 +505,7 @@ function render() {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td>${formatDate(entry.data)}</td>
-      <td>${escapeHtml(entry.descricao)}</td>
+      <td>${escapeHtml(window.QuantaDocumentTypes.label(entry))}${!entry.tipoDocumentoCodigo && entry.descricao ? `<small class="document-legacy">Descrição anterior: ${escapeHtml(entry.descricao)}</small>` : ""}</td>
       <td>${escapeHtml(entry.despesaNome)}</td>
       <td class="code">${escapeHtml(expenseCodeForTxt(entry.despesaCodigo))}</td>
       <td>${escapeHtml(entry.centroNome)}</td>
@@ -418,9 +513,18 @@ function render() {
       <td>${escapeHtml(simplifiedSupplierName(entry.fornecedorNome))}</td>
       <td>${escapeHtml(entry.documento)}</td>
       <td class="amount">${brl(entry.valor)}</td>
-      <td><button class="remove" type="button" data-id="${entry.id}">Remover</button></td>
+      <td><div class="row-actions"><button type="button" data-edit-id="${escapeHtml(entry.id)}">Editar</button><button class="delete-entry" type="button" data-delete-id="${escapeHtml(entry.id)}" aria-label="Excluir lançamento" title="Excluir lançamento">X</button></div></td>
     `;
     body.appendChild(tr);
+    if (entry.origemAnalise && window.QuantaAnalysis) {
+      const notes = window.QuantaAnalysis.notes(entry);
+      const pending = window.QuantaAnalysis.pending(entry);
+      const detail = document.createElement("tr");
+      const cell = document.createElement("td");cell.colSpan=10;
+      cell.className = pending.length ? "analysis-pending" : "analysis-source";
+      cell.textContent = [notes, pending.length ? "Completar: " + pending.join(", ") : "Dados completos"].filter(Boolean).join(" — ");
+      detail.appendChild(cell);body.appendChild(detail);
+    }
   }
 
   el("summary").innerHTML = `
@@ -435,9 +539,52 @@ function render() {
   `;
 }
 
-function removeEntry(id) {
-  state.entries = state.entries.filter((entry) => entry.id !== id);
+function editEntry(id) {
+  const entry = state.entries.find((item) => item.id === id);
+  if (!entry) return;
+  state.editingId = id;
+  formFields.data.value = entry.data || "";
+  formFields.tipoDocumentoCodigo.innerHTML = window.QuantaDocumentTypes.options(entry.tipoDocumentoCodigo);
+  el("descricaoAnterior").textContent = entry.descricao ? `Descrição anterior: ${entry.descricao}` : "";
+  el("descricaoAnterior").hidden = Boolean(entry.tipoDocumentoCodigo) || !entry.descricao;
+  formFields.despesa.value = entry.despesaNome || "";
+  formFields.centro.value = entry.centroNome || "";
+  formFields.centroCodigo.value = entry.centroCodigo || "";
+  delete formFields.centroCodigo.dataset.autoFilled;
+  formFields.fornecedor.value = entry.fornecedorNome || "";
+  formFields.fornecedorDoc.value = entry.fornecedorCnpjCpf || "";
+  formFields.documento.value = entry.documento || "";
+  formFields.valor.value = entry.valor == null ? "" : Number(entry.valor).toFixed(2);
+  el("submitEntryBtn").textContent = "Salvar alteração";
+  el("cancelEditBtn").hidden = false;
+  el("entryForm").scrollIntoView({ behavior: "smooth", block: "center" });
+  updateQuickInfo();
+}
+
+function deleteEntry(id) {
+  const entry = state.entries.find((item) => item.id === id);
+  if (!entry) return;
+  if (!confirm(`Excluir o lançamento "${entry.descricao}"?`)) return;
+  if (state.editingId === id) cancelEditing();
+  state.entries = state.entries.filter((item) => item.id !== id);
   saveState();
+}
+
+function finishEditing() {
+  state.editingId = null;
+  el("descricaoAnterior").hidden = true;
+  formFields.tipoDocumentoCodigo.innerHTML = window.QuantaDocumentTypes.options();
+  el("submitEntryBtn").textContent = "Adicionar";
+  el("cancelEditBtn").hidden = true;
+}
+
+function cancelEditing() {
+  el("entryForm").reset();
+  finishEditing();
+  const fornecedorPadrao = getFornecedorPadrao();
+  formFields.fornecedor.value = fornecedorPadrao?.nome || "";
+  formFields.fornecedorDoc.value = fornecedorPadrao?.cnpjCpf || "";
+  updateQuickInfo();
 }
 
 function downloadTxt() {
@@ -461,8 +608,16 @@ function downloadTxt() {
   URL.revokeObjectURL(url);
 }
 
+function validateEntryDates() {
+  const invalid = state.entries.flatMap((e, i) => validDate(e.data) ? [] : [i + 1]);
+  if (!invalid.length) return true;
+  alert(`Corrija a data na tabela antes de baixar. Linhas: ${invalid.join(", ")}. Digite a data completa, por exemplo 08/09/2026.`);
+  return false;
+}
+
 function exportWorkFile() {
   saveState();
+  if (!validateEntryDates()) return;
   if (!state.entries.length) {
     alert("Nao ha lancamentos para enviar.");
     return;
@@ -478,14 +633,16 @@ function exportWorkFile() {
 }
 
 function exportSubmissionFile() {
+  if (window.QuantaAnalysis && !window.QuantaAnalysis.ready()) return;
   saveState();
+  if (!validateEntryDates()) return;
   if (!state.entries.length) {
     alert("Nao ha lancamentos para enviar.");
     return;
   }
   const payload = {
     tipo: "prestacao-contas-fortes",
-    versao: 2,
+    versao: 3,
     geradoEm: new Date().toISOString(),
     colaborador: {
       nome: fields.nome.value,
@@ -555,7 +712,7 @@ function buildCollaboratorPdf() {
     const tableTop = pageH - 155;
     const cols = [
       { title: "Data", x: margin, w: 58 },
-      { title: "Descricao", x: margin + 58, w: 162 },
+      { title: "Tipo de documento", x: margin + 58, w: 162 },
       { title: "Despesa", x: margin + 220, w: 108 },
       { title: "Centro de Custo", x: margin + 328, w: 150 },
       { title: "Fornecedor", x: margin + 478, w: 232 },
@@ -570,7 +727,7 @@ function buildCollaboratorPdf() {
     for (const entry of rows) {
       rect(margin, y, pageW - margin * 2, rowH, null, true);
       text(cols[0].x + 4, y + 6, formatDate(entry.data), 7);
-      text(cols[1].x + 4, y + 6, fit(entry.descricao, 36), 7);
+      text(cols[1].x + 4, y + 6, fit(window.QuantaDocumentTypes.label(entry), 36), 7);
       text(cols[2].x + 4, y + 6, fit(entry.despesaNome, 23), 7);
       text(cols[3].x + 4, y + 6, fit(entry.centroNome, 30), 7);
       text(cols[4].x + 4, y + 6, fit(simplifiedSupplierName(entry.fornecedorNome), 48), 7);
@@ -749,6 +906,7 @@ function clearEntries() {
   if (!state.entries.length) return;
   if (!confirm("Limpar todos os lancamentos?")) return;
   state.entries = [];
+  cancelEditing();
   saveState();
 }
 
@@ -757,14 +915,20 @@ function bindEvents() {
   el("downloadPdfBtn").addEventListener("click", exportWorkFile);
   el("downloadSubmissionBtn").addEventListener("click", exportSubmissionFile);
   el("clearBtn").addEventListener("click", clearEntries);
+  el("cancelEditBtn").addEventListener("click", cancelEditing);
   el("entriesBody").addEventListener("click", (event) => {
-    const button = event.target.closest("[data-id]");
-    if (button) removeEntry(button.dataset.id);
+    const button = event.target.closest("[data-edit-id]");
+    if (button) editEntry(button.dataset.editId);
+    const deleteButton = event.target.closest("[data-delete-id]");
+    if (deleteButton) deleteEntry(deleteButton.dataset.deleteId);
   });
   for (const input of Object.values(fields)) input.addEventListener("change", saveState);
-  for (const input of [formFields.despesa, formFields.centro, formFields.fornecedor, formFields.fornecedorDoc]) {
+  for (const input of [formFields.despesa, formFields.centro, formFields.fornecedorDoc]) {
     if (input) input.addEventListener("input", updateQuickInfo);
   }
+  formFields.fornecedor.addEventListener("input", updateQuickInfo);
+  formFields.centro.addEventListener("input", syncCentro);
+  formFields.centroCodigo.addEventListener("input", () => { delete formFields.centroCodigo.dataset.autoFilled; });
 }
 
 try {

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Prestação de Contas - Colaborador</title>
     <link rel="icon" type="image/png" href="./simbolo-quanta-transparente.png?v=2" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=20261127-importacao1" />
   </head>
   <body>
     <header class="topbar">
@@ -26,18 +26,33 @@
         <label>PIX<input id="pix" type="text" /></label>
       </section>
 
+      <section class="panel" aria-labelledby="importTitle">
+        <div class="table-header"><div><div class="section-title" id="importTitle">Importar despesas dos PDFs</div>
+        <p>Selecione o JSON da análise dos comprovantes. Confira os valores e complete os dados pelo botão Editar.</p></div>
+        <button id="chooseAnalysis" type="button">Importar arquivos</button></div>
+        <input id="analysisFile" type="file" accept=".json,application/json" hidden />
+        <p id="analysisMessage" role="status"></p>
+        <div id="analysisPreview" hidden>
+          <p id="analysisSummary"></p>
+          <div class="table-wrap"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Valor</th><th>Origem / observações</th><th>Pendências</th></tr></thead><tbody id="analysisRows"></tbody></table></div>
+          <div class="table-actions"><button id="confirmAnalysis" class="primary" type="button">Adicionar lançamentos</button><button id="cancelAnalysis" type="button">Cancelar importação</button></div>
+        </div>
+      </section>
+
       <section class="panel">
         <div class="section-title">Novo Lançamento</div>
         <form id="entryForm" class="entry-grid">
-          <label>Data<input id="data" type="date" required /></label>
-          <label>Descrição<input id="descricao" type="text" required /></label>
+          <label>Data<input id="data" type="date" min="1900-01-01" max="9999-12-31" required /></label>
+          <label>Tipo de documento<select id="tipoDocumentoCodigo" required></select><small id="descricaoAnterior" hidden></small></label>
           <label>Despesa<input id="despesa" autocomplete="off" required /></label>
           <label>Centro de Custo<input id="centro" autocomplete="off" required /></label>
+          <label>Cód. Centro de Custo<input id="centroCodigo" type="text" inputmode="numeric" placeholder="Ex.: 098" required /></label>
           <label>Fornecedor/Empresa<input id="fornecedor" autocomplete="off" placeholder="Busque ou digite um novo" /></label>
           <label>CNPJ/CPF fornecedor<input id="fornecedorDoc" type="text" inputmode="numeric" /></label>
           <label>Documento<input id="documento" type="text" /></label>
           <label>Valor<input id="valor" type="number" min="0" step="0.01" required /></label>
-          <button type="submit" class="primary">Adicionar</button>
+          <button id="submitEntryBtn" type="submit" class="primary">Adicionar</button>
+          <button id="cancelEditBtn" type="button" hidden>Cancelar edição</button>
         </form>
         <div class="quick-info" id="quickInfo">Clique nos campos Despesa, Centro de Custo ou Fornecedor para pesquisar.</div>
       </section>
@@ -66,7 +81,7 @@
             <thead>
               <tr>
                 <th>Data</th>
-                <th>Descrição</th>
+                <th>Tipo de documento</th>
                 <th>Despesa</th>
                 <th>Cod. Despesa</th>
                 <th>Centro de Custo</th>
@@ -96,7 +111,9 @@
       </section>
     </main>
 
-    <script src="./data.js"></script>
-    <script src="./colaborador.js"></script>
+    <script src="./data.js?v=20261127-fornecedores4661"></script>
+    <script src="./tipos-documento.js?v=20261127"></script>
+    <script src="./colaborador.js?v=20261127-importacao1"></script>
+    <script src="./importacao-analise.js?v=20261127-importacao1"></script>
   </body>
 </html>
